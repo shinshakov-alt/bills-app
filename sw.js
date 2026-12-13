@@ -1,5 +1,5 @@
 // При изменении списка файлов увеличьте номер версии
-const CACHE = 'scheta-v8';
+const CACHE = 'scheta-v9';
 const SHELL = [
   './',
   './index.html',

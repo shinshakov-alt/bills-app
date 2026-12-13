@@ -327,7 +327,17 @@
     const GAS_URL_STORAGE_KEY = 'personal_bills_gas_endpoint_url';
     const STORAGE_KEY = 'personal_bills_gas_v5_clean';
     const OLD_STORAGE_KEYS = ['personal_bills_gas_v4_2026_11_25', 'personal_bills_gas_v3_2026_11'];
-    const PAID_KEEP_DAYS = 30;
+    // Оплаченные счета показываются только за текущий месяц
+    function monthKey(ts) {
+      const d = new Date(ts);
+      return d.getFullYear() * 12 + d.getMonth();
+    }
+    function dropOldPaid() {
+      const before = paidSessionBills.length;
+      const current = monthKey(Date.now());
+      paidSessionBills = paidSessionBills.filter((b) => monthKey(b.paidAt) === current);
+      return paidSessionBills.length !== before;
+    }
     function todayIso() {
       const now = new Date();
       return new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -444,13 +454,12 @@
       } catch (e) {}
 
       if (saved && Array.isArray(saved.activeBills) && Array.isArray(saved.paidSessionBills)) {
-        const limit = Date.now() - PAID_KEEP_DAYS * 86400000;
         activeBills = saved.activeBills.map(normalizeBill).filter(Boolean);
         paidSessionBills = saved.paidSessionBills
           .map(normalizeBill)
           .filter(Boolean)
-          .map((b) => ({ ...b, paidAt: b.paidAt || Date.now() }))
-          .filter((b) => b.paidAt > limit);
+          .map((b) => ({ ...b, paidAt: b.paidAt || Date.now() }));
+        dropOldPaid();
         syncMeta = saved.syncMeta || {};
       } else {
         activeBills = JSON.parse(JSON.stringify(fallbackBills));
@@ -975,10 +984,13 @@
 
       // Если вкладка открыта несколько дней, обновляем дату для расчёта просрочки
       document.addEventListener('visibilitychange', () => {
-        if (!document.hidden && todayIso() > currentReferenceDate) {
-          currentReferenceDate = todayIso();
-          renderDashboard();
-        }
+        if (document.hidden) return;
+        const newDay = todayIso() > currentReferenceDate;
+        if (newDay) currentReferenceDate = todayIso();
+        // С началом нового месяца список оплаченных очищается
+        if (dropOldPaid()) saveLocalState();
+        if (newDay) renderDashboard();
+        else renderSessionPaidPanel();
       });
 
       if (getGasApiUrl()) {
